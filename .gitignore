@@ -2,6 +2,7 @@ node_modules/
 dist/
 .edgeone/
 .wrangler/
+wrangler.deploy.json
 .local-data/
 .env
 .env.*

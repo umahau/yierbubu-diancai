@@ -19,7 +19,7 @@ npm run dev
 
 ## 部署到 Cloudflare
 
-项目使用 Worker 静态资源和 D1 数据库。Cloudflare 部署时会先运行 `npm run build` 生成 `dist/`，再由 `npm run deploy` 执行远程 D1 迁移并发布 Worker。两种网页部署方式都需要配置下列运行时变量：
+项目使用 Worker 静态资源和 D1 数据库。Cloudflare 部署时会先运行 `npm run build` 生成 `dist/`，再由 `npm run deploy` 查找或创建 D1、执行远程迁移并发布 Worker。两种网页部署方式都需要配置下列运行时变量：
 
 | 变量 | 是否必填 | 说明 |
 | --- | --- | --- |
@@ -43,17 +43,10 @@ npm run dev
 
 适用于已经 Fork 或导入本仓库，希望通过自己的 Git 推送自动部署的情况。
 
-1. 登录 Cloudflare 控制台，进入 **Storage & Databases** 下的 **D1 SQL Database**，创建数据库，例如 `yierbubu-diancai`，然后复制数据库 ID。
-2. 在自己的 GitHub 仓库中打开 `wrangler.jsonc`，在 `d1_databases[0]` 中加入刚创建的数据库 ID：
-
-   ```jsonc
-   "database_id": "这里填写你的 D1 数据库 ID"
-   ```
-
-   保留 `binding` 为 `DB`，保留 `migrations_dir` 为 `migrations`。数据库名称可以自定义，同时修改 `database_name` 即可。
-3. 进入 Cloudflare 控制台的 **Workers & Pages**，选择创建应用并导入 Git 仓库，授权并选择自己的仓库。生产分支选择 `main`。
-4. Worker 名称保持 `yierbubu-diancai`，与 `wrangler.jsonc` 中的 `name` 一致。如果更改 Worker 名称，配置文件和网页上填写的名称需要一致。
-5. 在构建设置中填写或核对：
+1. 将仓库 Fork 到自己的 GitHub 账号，或授权 Cloudflare 读取该仓库。无需提前创建 D1，也无需在公开仓库里填写 `database_id`。
+2. 进入 Cloudflare 控制台的 **Workers & Pages**，选择创建应用并导入 Git 仓库。生产分支选择 `main`。
+3. Worker 名称保持 `yierbubu-diancai`，与 `wrangler.jsonc` 中的 `name` 一致。如果更改 Worker 名称，配置文件和网页上填写的名称需要一致。
+4. 在构建设置中填写或核对：
 
    | 设置 | 值 |
    | --- | --- |
@@ -61,24 +54,33 @@ npm run dev
    | 构建命令 | `npm run build` |
    | 部署命令 | `npm run deploy` |
 
-   部署命令必须保留为 `npm run deploy`。该命令会执行 `wrangler d1 migrations apply DB --remote`，为线上 D1 应用尚未执行的迁移，然后发布 Worker。只用默认的 `npx wrangler deploy` 不会自动建表。
-6. 首次创建 Worker 后，打开该 Worker 的 **Settings > Variables and Secrets**，添加至少8位的 `ADMIN_PASSWORD`，类型选择 **Secret**。`SESSION_SECRET` 无需填写，系统会在首次运行时自动生成随机密钥并保存到 D1。可选添加 `WECOM_WEBHOOK_URL` 和 `APP_ORIGIN`。这里添加的是 Worker 运行时变量，不要填到 Build variables 中。
-7. 保存并触发部署。完成后访问 Cloudflare 提供的 `workers.dev` 地址，后台入口为 `/admin.html`。
+   部署命令必须保留为 `npm run deploy`。该命令会查找名为 `yierbubu-diancai` 的线上 D1，不存在时自动创建，随后应用迁移并发布 Worker。只用默认的 `npx wrangler deploy` 不会自动创建数据库或建表。
+5. 首次创建 Worker 后，打开该 Worker 的 **Settings > Variables and Secrets**，添加至少8位的 `ADMIN_PASSWORD`，类型选择 **Secret**。`SESSION_SECRET` 无需填写，系统会在首次运行时自动生成随机密钥并保存到 D1。可选添加 `WECOM_WEBHOOK_URL` 和 `APP_ORIGIN`。这里添加的是 Worker 运行时变量，不要填到 Build variables 中。
+6. 保存并触发部署。完成后访问 Cloudflare 提供的 `workers.dev` 地址，后台入口为 `/admin.html`。
 
 以后每次向 `main` 分支推送都会重新构建、应用新增迁移并部署。若推送只修改了静态页面，仍会执行一次 `npm run build`。同一份 D1 数据会在后续部署中保留。
+
+### 使用自定义域名
+
+`workers.dev` 无法访问或希望使用自己的域名时，可以在 Worker 的 **Settings > Domains & Routes** 中添加同账号下的 **Custom Domain**。网页部署后也可以从命令行附加域名：
+
+```powershell
+npm run deploy:domain -- diancai.example.com
+```
+
+把示例域名替换为已经接入同一个 Cloudflare 账号的域名，例如 `diancai.your-domain.com`。使用自定义域名后，访问根路径即可进入点菜页，后台入口为 `/admin.html`。
 
 ### 方式三：本地 Wrangler 命令行部署
 
 适合在本地维护项目并使用终端发布：
 
-1. 登录 Cloudflare 并创建 D1 数据库：
+1. 登录 Cloudflare：
 
    ```powershell
    npx wrangler login
-   npx wrangler d1 create yierbubu-diancai --update-config
    ```
 
-   `--update-config` 会把新数据库的 `database_id` 写入 `wrangler.jsonc`。如果数据库已经创建，将它的 `database_id` 填入配置即可，无需重复创建。
+   无需提前运行 `wrangler d1 create`，也无需手动修改 `database_id`。
 2. 添加后台登录密码和可选的机器人 Webhook：
 
    ```powershell
@@ -93,7 +95,7 @@ npm run dev
    npm run deploy
    ```
 
-`npm run deploy` 会先运行 `npm run db:migrate:remote`，再执行 `wrangler deploy`。只需单独执行迁移时运行 `npm run db:migrate:remote`。
+`npm run deploy` 会自动查找名为 `yierbubu-diancai` 的 D1 数据库，不存在时创建它，随后执行迁移并发布 Worker。生成的本地部署配置写入已被 Git 忽略的 `wrangler.deploy.json`，不会把个人数据库 ID 写入公开仓库。只需单独创建数据库并应用迁移时运行 `npm run db:migrate:remote`。
 
 ## 验证
 
