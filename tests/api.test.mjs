@@ -166,6 +166,28 @@ test('推送配置在 D1 中加密，登录每分钟限流', async () => {
   } finally { await limited.close(); }
 });
 
+test('后台可直接发送未保存的推送渠道测试消息', async () => {
+  let sends = 0, content = '';
+  const app = await fixture(async (url, options) => {
+    sends++; content = JSON.parse(options.body).markdown_v2.content;
+    return Response.json({ errcode: 0 });
+  });
+  try {
+    await app.login();
+    const result = await app.call('POST /api/admin/notifications/test', { channel: app.channel('draft-channel') });
+    assert.equal(result.status, 200);
+    assert.equal(result.data.notifications[0].status, 'sent');
+    assert.equal(sends, 1);
+    assert.match(content, /推送连接测试/);
+    assert.equal(await app.db.prepare('SELECT COUNT(*) AS total FROM settings_versions').first('total'), 0);
+
+    const saved = await app.call('PUT /api/admin/notifications', { revision: 0, channels: [app.channel('saved-channel')] });
+    const edited = { ...saved.data.channels[0], name: '修改后未保存的群名' };
+    assert.equal((await app.call('POST /api/admin/notifications/test', { channel: edited })).status, 200);
+    assert.equal(sends, 2);
+  } finally { await app.close(); }
+});
+
 test('中文长订单图片只出现一次且保留完整分段', () => {
   const order = { id: crypto.randomUUID(), createdAt: 0, customer: '<@all>**一二**\n# 标题', note: '<@user>'.repeat(20),
     items: Array.from({ length: 100 }, (_, index) => ({ name: `菜${index}布布🐻${'美'.repeat(30)}`, qty: 99, priceCents: 1000000 })), count: 9900, totalCents: 9900000000 };

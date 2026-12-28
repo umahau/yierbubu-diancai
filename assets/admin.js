@@ -145,15 +145,24 @@ function renderChannels() {
       <div class="channel-fields">${provider.fields.map(field => field.kind === 'boolean' ?
         `<label class="check"><input type="checkbox" data-config="${esc(field.key)}" ${channel.config[field.key] ? 'checked' : ''}>${esc(field.label)}</label>` :
         `<label>${esc(field.label)}${channel.config[`${field.key}Configured`] ? ' · 已配置，留空保留原值' : ''}<input type="${field.kind === 'secret' ? 'password' : 'text'}" autocomplete="off" data-config="${esc(field.key)}" value="${esc(channel.config[field.key] || '')}" placeholder="${esc(field.placeholder || '')}"></label>`).join('')}</div>
-      <div class="channel-footer"><label class="check"><input type="checkbox" data-prop="enabled" ${channel.enabled ? 'checked' : ''}>启用该渠道</label><button data-channel="test" ${settingsDirty || !channel.enabled ? 'disabled' : ''}>发送测试消息</button></div></div>`;
+      <div class="channel-footer"><label class="check"><input type="checkbox" data-prop="enabled" ${channel.enabled ? 'checked' : ''}>启用该渠道</label><button data-channel="test" ${channel.enabled ? '' : 'disabled'}>发送测试消息</button></div></div>`;
   }).join('') : '<div class="empty">添加一个推送渠道，让厨房及时收到新订单。</div>';
   updateSaveBars();
+}
+
+function newChannelId() {
+  // 兼容不支持 randomUUID 的浏览器；getRandomValues 在普通网页环境也可用。
+  const random = globalThis.crypto?.getRandomValues
+    ? [...crypto.getRandomValues(new Uint8Array(8))].map(byte => byte.toString(16).padStart(2, '0')).join('')
+    : Math.random().toString(36).slice(2, 12);
+  return `channel-${Date.now().toString(36)}-${random}`;
 }
 
 $('addChannelBtn').onclick = () => {
   if (settings.channels.length >= 5) return message('最多配置5个推送渠道。');
   const provider = settings.providers[0];
-  settings.channels.push({ id: crypto.randomUUID(), name: `厨房接单群 ${settings.channels.length + 1}`, type: provider.type, enabled: true,
+  if (!provider) return message('推送渠道列表加载失败，请刷新页面后重试。');
+  settings.channels.push({ id: newChannelId(), name: `厨房接单群 ${settings.channels.length + 1}`, type: provider.type, enabled: true,
     // 新渠道读取适配器默认值，主题图片开关默认开启。
     config: Object.fromEntries(provider.fields.map(field => [field.key, field.default ?? (field.kind === 'boolean' ? false : '')])) });
   markSettings(); renderChannels();
@@ -168,14 +177,18 @@ $('channelList').oninput = event => {
     channel.config = Object.fromEntries(provider.fields.map(field => [field.key, field.default ?? (field.kind === 'boolean' ? false : '')]));
     markSettings(); renderChannels(); return;
   }
-  markSettings(); $('channelList').querySelectorAll('[data-channel="test"]').forEach(button => button.disabled = true);
+  markSettings();
+  const testButton = row.querySelector('[data-channel="test"]');
+  if (testButton) testButton.disabled = !channel.enabled;
 };
 $('channelList').onclick = event => {
   const button = event.target.closest('[data-channel]'); if (!button) return;
   const id = button.closest('[data-channel-id]').dataset.channelId;
   if (button.dataset.channel === 'delete') { settings.channels = settings.channels.filter(channel => channel.id !== id); markSettings(); renderChannels(); return; }
+  const channel = settings.channels.find(channel => channel.id === id);
   withButton(button, async () => {
-    const result = await request('/api/admin/notifications/test', { method: 'POST', body: { channelId: id } });
+    // 直接发送当前草稿配置，便于在保存前验证 Webhook。
+    const result = await request('/api/admin/notifications/test', { method: 'POST', body: { channel } });
     message(result.notifications.every(state => state.status === 'sent') ? '测试消息已发送，请查看企业微信群。' : result.notifications.find(state => state.error)?.error || '测试发送失败');
   });
 };

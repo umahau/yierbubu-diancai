@@ -97,14 +97,23 @@ export async function handleApi(request, env, fetchImpl = fetch) {
       return reply({ revision: saved.revision, channels: await publicChannels(saved.channels, env), providers: providerDefinitions() });
     }
     if (route === 'POST /api/admin/notifications/test') {
-      const { channelId } = await parseBody(request);
-      const channels = await effectiveChannels(await settings(), env);
-      const channel = channels.find(channel => channel.id === channelId && channel.enabled);
-      requireValue(channel, '请先保存并启用该渠道');
+      const body = await parseBody(request);
+      const currentSettings = await settings();
+      const channels = await effectiveChannels(currentSettings, env);
+      let channel;
+      if (body.channel && typeof body.channel === 'object') {
+        // 草稿测试复用保存时的校验与加密逻辑，但不把测试配置写入 D1。
+        const validated = await validateSettings({ revision: currentSettings.revision, channels: [body.channel] }, channels, env);
+        channel = validated.channels[0];
+        requireValue(channel.enabled, '请先启用该渠道');
+      } else {
+        channel = channels.find(channel => channel.id === body.channelId && channel.enabled);
+        requireValue(channel, '请先保存并启用该渠道');
+      }
       // 测试标题与真实订单区分，复用同一套图文发送及失败记录流程。
       const order = { id: crypto.randomUUID(), createdAt: Date.now(), isTest: true, customer: '后台推送测试', note: '这是一条测试消息，无需准备菜品',
         items: [{ name: '推送连接测试', qty: 1, priceCents: 0 }], count: 1, totalCents: 0, targets: [{ id: channel.id, type: channel.type, name: channel.name }] };
-      const notifications = await sendNotifications(db, order, channels, env, fetchImpl);
+      const notifications = await sendNotifications(db, order, [channel], env, fetchImpl);
       return reply({ notifications });
     }
     if (route === 'POST /api/orders') {
