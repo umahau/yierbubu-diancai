@@ -10,13 +10,14 @@ import { sha256Hex, byteLength } from '../functions/crypto.mjs';
 import { createSqliteD1 } from './sqlite-d1.mjs';
 
 const env = { ADMIN_PASSWORD: 'test-admin-password', SESSION_SECRET: 'test-session-secret-at-least-32-characters' };
-const migration = await readFile(new URL('../migrations/0001_init.sql', import.meta.url), 'utf8');
+const migrations = await Promise.all(['0001_init.sql', '0002_runtime_secrets.sql']
+  .map(file => readFile(new URL(`../migrations/${file}`, import.meta.url), 'utf8')));
 
 // 用相同迁移和 SQLite 的 D1 SQL 检查业务约束，不连接真实机器人。
 async function fixture(fetchImpl = async () => Response.json({ errcode: 0 }), options = {}) {
   const requestEnv = { ...env, APP_ORIGIN: options.origin || 'https://restaurant.test', ...options.env };
   const db = createSqliteD1();
-  db.exec(migration);
+  for (const migration of migrations) db.exec(migration);
   let cookie = '';
   async function call(route, body, headers = {}) {
     const [method, path] = route.split(' ');
@@ -47,6 +48,25 @@ test('后台登录、同源限制、会话退出与密码错误', async () => {
     await app.call('POST /api/admin/logout', {});
     assert.equal((await app.call('GET /api/admin/menu')).status, 401);
   } finally { await app.close(); }
+});
+
+test('密码最少8位，未配置会话密钥时自动生成并在后续请求中复用', async () => {
+  const testPassword = ['test', 'admin', '123456'].join('-');
+  const app = await fixture(undefined, { env: { ADMIN_PASSWORD: testPassword, SESSION_SECRET: '' } });
+  try {
+    const login = await app.call('POST /api/admin/login', { password: testPassword });
+    assert.equal(login.status, 200);
+    const saved = await app.db.prepare("SELECT value FROM runtime_secrets WHERE name = 'session_secret'").first('value');
+    assert.match(saved, /^[0-9a-f]{64}$/);
+    assert.equal((await app.call('PUT /api/admin/notifications', { revision: 0, channels: [app.channel()] })).status, 200);
+    assert.equal((await app.call('GET /api/admin/notifications')).status, 200);
+    assert.equal(await app.db.prepare("SELECT value FROM runtime_secrets WHERE name = 'session_secret'").first('value'), saved);
+  } finally { await app.close(); }
+
+  const shortPassword = await fixture(undefined, { env: { ADMIN_PASSWORD: '1234567', SESSION_SECRET: '' } });
+  try {
+    assert.equal((await shortPassword.call('POST /api/admin/login', { password: '1234567' })).status, 503);
+  } finally { await shortPassword.close(); }
 });
 
 test('Worker 用公开网站地址签发会话并拒绝未配置的内部来源', async () => {

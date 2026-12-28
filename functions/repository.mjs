@@ -1,4 +1,5 @@
 import { HttpError } from './common.mjs';
+import { bytesToHex } from './crypto.mjs';
 
 const pageSize = 20;
 
@@ -84,4 +85,20 @@ export async function consumeLoginAttempt(db, id, minute) {
       OR (login_attempts.minute = excluded.minute AND login_attempts.count < 10)
   `).bind(id, minute).run());
   return meta.changes === 1;
+}
+
+// 首次运行时生成会话密钥，D1 主键保证并发请求最终读写同一个值。
+export async function readOrCreateSessionSecret(db) {
+  return query(async () => {
+    const name = 'session_secret';
+    const findSecret = () => db.prepare('SELECT value FROM runtime_secrets WHERE name = ?').bind(name).first('value');
+    const existing = await findSecret();
+    if (existing) return existing;
+    const generated = bytesToHex(crypto.getRandomValues(new Uint8Array(32)));
+    await db.prepare('INSERT INTO runtime_secrets (name, value) VALUES (?, ?) ON CONFLICT(name) DO NOTHING')
+      .bind(name, generated).run();
+    const saved = await findSecret();
+    if (!saved) throw new Error('自动生成的会话密钥未能保存');
+    return saved;
+  });
 }

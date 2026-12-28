@@ -13,15 +13,9 @@ npm install
 npm run dev
 ```
 
-用下列命令生成会话密钥：
-
-```powershell
-node --input-type=module -e "import { randomBytes } from 'node:crypto'; console.log(randomBytes(32).toString('hex'))"
-```
-
 访问 `http://localhost:8088/` 打开点菜页，访问 `/admin.html` 打开后台。Wrangler 会先应用本地 D1 迁移。
 
-本地环境变量从项目根目录的 `.env` 读取。至少设置不少于12位的 `ADMIN_PASSWORD` 和不少于32位的 `SESSION_SECRET`。可选设置 `WECOM_WEBHOOK_URL` 以添加初始企业微信群机器人渠道，也可在后台配置机器人。
+本地环境变量从项目根目录的 `.env` 读取。至少设置不少于8位的 `ADMIN_PASSWORD`。`SESSION_SECRET` 可以留空，首次运行时自动生成并保存到本地 D1。可选设置 `WECOM_WEBHOOK_URL` 以添加初始企业微信群机器人渠道，也可在后台配置机器人。
 
 ## 部署到 Cloudflare
 
@@ -29,8 +23,8 @@ node --input-type=module -e "import { randomBytes } from 'node:crypto'; console.
 
 | 变量 | 是否必填 | 说明 |
 | --- | --- | --- |
-| `ADMIN_PASSWORD` | 必填 | 后台登录密码，至少12位。请设置自己的强密码。 |
-| `SESSION_SECRET` | 必填 | 会话签名与推送凭据加密密钥，至少32位。使用上方命令生成随机值。 |
+| `ADMIN_PASSWORD` | 必填 | 后台登录密码，至少8位。请设置自己的强密码。 |
+| `SESSION_SECRET` | 可选 | 会话签名与推送凭据加密密钥。留空时首次运行自动生成并保存到 D1。手动设置时至少32位。 |
 | `WECOM_WEBHOOK_URL` | 可选 | 初始企业微信群机器人 Webhook，也可以在部署后从后台添加。 |
 | `APP_ORIGIN` | 可选 | 需要固定表单提交来源时填写完整网站源，通常留空。 |
 
@@ -38,8 +32,8 @@ node --input-type=module -e "import { randomBytes } from 'node:crypto'; console.
 
 1. 点击项目顶部的 **Deploy to Cloudflare** 按钮，登录 Cloudflare，并按提示授权 GitHub 或 GitLab。
 2. Cloudflare 会把仓库复制到你的 Git 账号，并在一个页面中让你确认仓库名、Worker 名和 D1 数据库名。
-3. 在配置页填写 `ADMIN_PASSWORD` 和 `SESSION_SECRET`。`WECOM_WEBHOOK_URL` 与 `APP_ORIGIN` 可以留空。不要把示例文件里的中文占位值作为正式密码。
-4. 确认部署。Cloudflare 会自动创建并绑定 D1，运行构建、数据库迁移并发布 Worker。无需提前创建数据库或手动执行 SQL。
+3. 在配置页填写至少8位的 `ADMIN_PASSWORD`。`SESSION_SECRET`、`WECOM_WEBHOOK_URL` 与 `APP_ORIGIN` 可以留空，系统会自动生成和保存会话密钥。不要把示例文件里的中文占位值作为正式密码。
+4. 确认部署。Cloudflare 会自动创建并绑定 D1，运行构建、数据库迁移并发布 Worker。无需提前创建数据库、手动生成密钥或执行 SQL。
 
 部署完成后，在 Cloudflare 控制台的 Worker 页面打开 `workers.dev` 地址。后台入口是该地址下的 `/admin.html`。以后修改 Cloudflare 自动创建的那份 Git 仓库并推送，即可触发重新构建和发布。
 
@@ -68,7 +62,7 @@ node --input-type=module -e "import { randomBytes } from 'node:crypto'; console.
    | 部署命令 | `npm run deploy` |
 
    部署命令必须保留为 `npm run deploy`。该命令会执行 `wrangler d1 migrations apply DB --remote`，为线上 D1 应用尚未执行的迁移，然后发布 Worker。只用默认的 `npx wrangler deploy` 不会自动建表。
-6. 首次创建 Worker 后，打开该 Worker 的 **Settings > Variables and Secrets**，添加 `ADMIN_PASSWORD` 和 `SESSION_SECRET`，类型选择 **Secret**。可选添加 `WECOM_WEBHOOK_URL` 和 `APP_ORIGIN`。这里添加的是 Worker 运行时变量，不要填到 Build variables 中。
+6. 首次创建 Worker 后，打开该 Worker 的 **Settings > Variables and Secrets**，添加至少8位的 `ADMIN_PASSWORD`，类型选择 **Secret**。`SESSION_SECRET` 无需填写，系统会在首次运行时自动生成随机密钥并保存到 D1。可选添加 `WECOM_WEBHOOK_URL` 和 `APP_ORIGIN`。这里添加的是 Worker 运行时变量，不要填到 Build variables 中。
 7. 保存并触发部署。完成后访问 Cloudflare 提供的 `workers.dev` 地址，后台入口为 `/admin.html`。
 
 以后每次向 `main` 分支推送都会重新构建、应用新增迁移并部署。若推送只修改了静态页面，仍会执行一次 `npm run build`。同一份 D1 数据会在后续部署中保留。
@@ -85,14 +79,13 @@ node --input-type=module -e "import { randomBytes } from 'node:crypto'; console.
    ```
 
    `--update-config` 会把新数据库的 `database_id` 写入 `wrangler.jsonc`。如果数据库已经创建，将它的 `database_id` 填入配置即可，无需重复创建。
-2. 添加后台登录密码、会话密钥和可选的机器人 Webhook：
+2. 添加后台登录密码和可选的机器人 Webhook：
 
    ```powershell
    npx wrangler secret put ADMIN_PASSWORD
-   npx wrangler secret put SESSION_SECRET
    ```
 
-   如使用环境变量配置企业微信群机器人，可运行 `npx wrangler secret put WECOM_WEBHOOK_URL`。`APP_ORIGIN` 为可选绑定，用于限制浏览器表单提交来源。省略时使用 Worker 自身的访问域名。
+   无需设置 `SESSION_SECRET`。如需手动指定固定密钥，可运行 `npx wrangler secret put SESSION_SECRET`，值至少32位。如使用环境变量配置企业微信群机器人，可运行 `npx wrangler secret put WECOM_WEBHOOK_URL`。`APP_ORIGIN` 为可选绑定，用于限制浏览器表单提交来源。省略时使用 Worker 自身的访问域名。
 3. 构建静态资源，执行线上迁移并部署：
 
    ```powershell
@@ -114,7 +107,7 @@ npm run build
 
 - 菜单与推送设置保留版本快照。订单记录菜品和金额快照，后台按每页20笔读取。
 - 固定订单编号用于重复提交检查。D1 主键约束保护订单、配置版本和每次推送尝试。
-- 后台设置的机器人 Webhook 使用 `SESSION_SECRET` 派生密钥通过 AES-GCM 加密后保存至 D1。更换此密钥后需重新配置机器人渠道。
+- 后台设置的机器人 Webhook 使用 `SESSION_SECRET` 派生密钥通过 AES-GCM 加密后保存至 D1。未手动配置时，Worker 使用系统随机生成并保存在 `runtime_secrets` 表中的密钥，跨请求和重新部署保持一致。手动指定或更换为不同的 `SESSION_SECRET` 后，需重新配置机器人渠道。
 - 企业微信群机器人以 `markdown_v2` 接收订单；后台支持测试消息和重试失败推送。
 - `npm test` 使用 Node.js 内建 SQLite 和本地数据库迁移验证应用逻辑，不连接线上 D1 或真实机器人。
 - Worker 首次使用时会在 D1 中创建初始菜单。原平台的 Blob 数据不会自动导入新数据库。

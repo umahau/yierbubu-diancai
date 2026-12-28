@@ -4,8 +4,8 @@ import { sha256, hmacSha256Base64Url, timingSafeEqual, bytesToBase64Url, base64U
 const cookieName = 'bubu_admin';
 
 export function checkConfiguration(env) {
-  requireValue(env.ADMIN_PASSWORD?.length >= 12 && env.SESSION_SECRET?.length >= 32,
-    '请先配置 ADMIN_PASSWORD（至少12位）和 SESSION_SECRET（至少32位）', 503);
+  requireValue(env.ADMIN_PASSWORD?.length >= 8, '请先配置 ADMIN_PASSWORD（至少8位）', 503);
+  requireValue(env.SESSION_SECRET?.length >= 32, 'SESSION_SECRET 至少需要32位，留空时由系统自动生成', 503);
 }
 
 export async function checkPassword(password, env) {

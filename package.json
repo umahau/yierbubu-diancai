@@ -16,10 +16,10 @@
   "cloudflare": {
     "bindings": {
       "ADMIN_PASSWORD": {
-        "description": "后台登录密码，至少12位。请填写自己的强密码，不要使用示例占位值。"
+        "description": "后台登录密码，至少8位。请填写自己的强密码，不要使用示例占位值。"
       },
       "SESSION_SECRET": {
-        "description": "用于签名后台会话和加密推送凭据，至少32位随机字符。可使用 README 中的命令生成。"
+        "description": "可选。留空时首次运行自动生成随机密钥并保存到 D1；手动设置时至少32位。"
       },
       "WECOM_WEBHOOK_URL": {
         "description": "可选。企业微信群机器人 Webhook。留空时可在部署后登录后台添加。"

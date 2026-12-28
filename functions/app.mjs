@@ -3,7 +3,7 @@ import { sha256Hex } from './crypto.mjs';
 import { checkConfiguration, checkPassword, requireAdmin, requireSameOrigin, sessionCookie } from './auth.mjs';
 import { seedCatalog } from './menu-seed.mjs';
 import { validateCatalog, priceOrder } from './catalog.mjs';
-import { readVersion, saveVersion, readOrder, createOrder, listOrders, deliveryStates, consumeLoginAttempt } from './repository.mjs';
+import { readVersion, saveVersion, readOrder, createOrder, listOrders, deliveryStates, consumeLoginAttempt, readOrCreateSessionSecret } from './repository.mjs';
 import { initialSettings, providerDefinitions, effectiveChannels, publicChannels, validateSettings, sendNotifications } from './notifications/index.mjs';
 
 const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -39,6 +39,19 @@ const reply = (data, status = 200, headers = {}) => Response.json(data, {
   status, headers: { 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff', ...headers }
 });
 
+const automaticSecrets = new WeakMap();
+
+// 未手动配置会话密钥时，每个 Worker 实例只读取一次 D1 中持久化的自动生成值。
+async function resolveSessionSecret(db, env) {
+  if (env.SESSION_SECRET) return env;
+  if (!automaticSecrets.has(db)) {
+    const pending = readOrCreateSessionSecret(db);
+    automaticSecrets.set(db, pending);
+    pending.catch(() => automaticSecrets.delete(db));
+  }
+  return { ...env, SESSION_SECRET: await automaticSecrets.get(db) };
+}
+
 // Worker 将同源的 /api 请求交给这里，D1 约束负责协调不同请求的写入。
 export async function handleApi(request, env, fetchImpl = fetch) {
   const db = env.DB;
@@ -46,6 +59,7 @@ export async function handleApi(request, env, fetchImpl = fetch) {
   const path = url.pathname.replace(/\/$/, '');
   const route = `${request.method} ${path}`;
   try {
+    env = await resolveSessionSecret(db, env);
     requireSameOrigin(request, env);
     if (path.startsWith('/api/admin/') && route !== 'POST /api/admin/login') await requireAdmin(request, env);
     const catalog = () => readVersion(db, 'catalog_versions', seedCatalog);
