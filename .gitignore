@@ -1,0 +1,11 @@
+node_modules/
+dist/
+.edgeone/
+.wrangler/
+.local-data/
+.env
+.env.*
+!.env.example
+.dev.vars*
+.playwright-cli/
+test-results/

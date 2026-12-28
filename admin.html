@@ -1,0 +1,70 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>布布厨房 · 后台管理</title>
+  <link rel="icon" type="image/png" href="images/favicon.png">
+  <link rel="stylesheet" href="assets/admin.css">
+</head>
+<body>
+  <header class="admin-header"><div class="header-inner">
+    <!-- 后台使用裁剪后的静态图片，管理菜单时保持画面安静。 -->
+    <a href="/" class="brand"><img src="images/duo-balloons.webp" alt="一二和布布"><span><strong>布布厨房</strong><small>一二布布小饭馆 · 后台管理</small></span></a>
+    <div class="header-actions"><a href="/">打开点菜页面 ↗</a><button id="logoutBtn" hidden>退出登录</button></div>
+  </div></header>
+  <div id="message" class="message" role="status" hidden></div>
+
+  <!-- 登录密码由服务端环境变量配置，不写入页面源码。 -->
+  <main id="loginView" class="login-view">
+    <div class="login-card"><img src="images/duo-reading.webp" alt="一二和布布一起看书"><span class="eyebrow">欢迎回到小饭馆</span>
+      <h1>今天也要好好吃饭 🐻</h1><p>管理菜单，看看新订单，通知厨房开火。</p>
+      <form id="loginForm"><label>后台密码<input id="password" type="password" autocomplete="current-password" required placeholder="输入管理员密码"></label>
+        <button class="primary" type="submit" id="loginBtn">进入后台 →</button></form>
+      <small>首次使用请先配置服务端管理员密码。</small>
+    </div>
+  </main>
+
+  <main id="appView" class="admin-wrap" hidden>
+    <div class="page-title"><div><span class="eyebrow">厨房工作台</span><h1>把今天的美味安排好</h1><p>菜单设置、接单记录和消息通知，都在这里。</p></div><img src="images/duo-reading.webp" alt="一二和布布一起看书"></div>
+    <nav class="tabs" aria-label="后台功能"><button class="active" data-tab="menu">🍽️ 菜单管理</button><button data-tab="orders">🧾 订单记录</button><button data-tab="notifications">🔔 推送设置</button></nav>
+
+    <section id="menuTab" class="tab-panel">
+      <div class="stats"><div><small>菜单菜品</small><strong id="dishCount">0</strong></div><div><small>正在上架</small><strong id="enabledCount">0</strong></div><div><small>菜单分组</small><strong id="groupCount">0</strong></div></div>
+      <div class="menu-layout">
+        <aside class="card group-card"><div class="card-title"><h2>菜单分组</h2><span>按顺序展示</span></div><div id="groupList"></div>
+          <form id="groupForm" class="inline-form"><input id="newGroup" maxlength="20" required placeholder="新增分组名称" aria-label="新增分组名称"><button type="submit">＋</button></form>
+          <p class="hint">修改名称会同步移动该组菜品。删除前请先移走组内菜品。</p></aside>
+        <div class="card dishes-card"><div class="card-title"><h2>菜品列表</h2><button class="primary" id="addDishBtn">＋ 添加菜品</button></div>
+          <div class="filters"><input id="dishSearch" placeholder="搜索菜品名称…" aria-label="搜索菜品"><select id="dishGroupFilter" aria-label="筛选分组"><option value="">全部分组</option></select></div>
+          <div class="table-scroll"><table><thead><tr><th>菜品</th><th>分组</th><th>价格</th><th>状态</th><th>操作</th></tr></thead><tbody id="dishRows"></tbody></table></div>
+          <p id="emptyDishes" class="empty" hidden>还没有菜品，添加一道招牌菜吧。</p>
+        </div>
+      </div>
+      <div class="save-bar"><span id="menuSaveHint">菜单已同步</span><div><button id="reloadMenuBtn">重新加载</button><button class="primary" id="saveMenuBtn" disabled>保存菜单</button></div></div>
+    </section>
+
+    <section id="ordersTab" class="tab-panel" hidden>
+      <div class="card"><div class="card-title"><div><h2>订单记录</h2><p class="hint">订单保存后才发送通知，失败记录可重新推送。</p></div><button id="refreshOrdersBtn">刷新订单</button></div>
+        <div id="orderList"></div><div class="pagination"><button id="prevPage">上一页</button><span id="pageInfo"></span><button id="nextPage">下一页</button></div>
+      </div>
+    </section>
+
+    <section id="notificationsTab" class="tab-panel" hidden>
+      <div class="card"><div class="card-title"><div><h2>订单推送渠道</h2><p class="hint">启用的渠道都会收到新订单；每个渠道单独记录发送结果。</p></div><button class="primary" id="addChannelBtn">＋ 添加渠道</button></div>
+        <div class="notice">机器人 Webhook 仅在服务端使用，保存后不回显。修改后先保存，再发送测试消息。</div><div id="channelList"></div>
+      </div>
+      <div class="save-bar"><span id="notificationSaveHint">推送配置已同步</span><div><button id="reloadNotificationsBtn">重新加载</button><button class="primary" id="saveNotificationsBtn" disabled>保存推送配置</button></div></div>
+    </section>
+  </main>
+
+  <dialog id="dishDialog"><form id="dishForm"><div class="card-title"><h2 id="dishDialogTitle">添加菜品</h2><button type="button" id="closeDishDialog" aria-label="关闭">✕</button></div>
+    <div class="form-grid"><label>菜品名称<input name="name" required maxlength="40" placeholder="例如：红烧肉"></label><label>菜单分组<select name="cat" required></select></label>
+      <label>价格（元）<input name="price" type="number" min="0" max="10000" step="0.01" required></label><label>菜品图标<input name="emoji" maxlength="12" required placeholder="🍖"></label>
+      <label class="wide">菜品描述<textarea name="desc" maxlength="160" placeholder="介绍一下这道菜的口味"></textarea></label>
+      <label>推荐标签<input name="sign" maxlength="20" placeholder="例如：布布必点"></label><label class="check"><input name="enabled" type="checkbox" checked>上架，允许顾客点菜</label>
+    </div><div class="dialog-actions"><button type="button" id="cancelDishBtn">取消</button><button class="primary" type="submit">加入菜单草稿</button></div>
+  </form></dialog>
+  <script type="module" src="assets/admin.js"></script>
+</body>
+</html>
