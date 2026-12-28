@@ -11,7 +11,23 @@
     "test": "node --test tests/*.test.mjs",
     "db:migrate:local": "wrangler d1 migrations apply DB --local",
     "db:migrate:remote": "wrangler d1 migrations apply DB --remote",
-    "deploy": "npm run build && wrangler deploy"
+    "deploy": "npm run db:migrate:remote && wrangler deploy"
+  },
+  "cloudflare": {
+    "bindings": {
+      "ADMIN_PASSWORD": {
+        "description": "后台登录密码，至少12位。请填写自己的强密码，不要使用示例占位值。"
+      },
+      "SESSION_SECRET": {
+        "description": "用于签名后台会话和加密推送凭据，至少32位随机字符。可使用 README 中的命令生成。"
+      },
+      "WECOM_WEBHOOK_URL": {
+        "description": "可选。企业微信群机器人 Webhook。留空时可在部署后登录后台添加。"
+      },
+      "APP_ORIGIN": {
+        "description": "可选。限制表单提交来源的网站地址，格式为协议加域名且末尾不带斜杠。通常留空，使用 Worker 自己的访问域名。"
+      }
+    }
   },
   "devDependencies": {
     "wrangler": "4.177.0"
